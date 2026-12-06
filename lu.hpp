@@ -260,6 +260,18 @@ void lu_lapack(matrixview<T> A, vectorview<int> ipiv)
     }
 }
 
+// All LU methods with their names, shared by test_lu.cpp and time_lu.cpp,
+// so the list is written once.
+template <typename T>
+using lu_fn = void (*)(matrixview<T>, vectorview<int>);
+
+const int n_lu_methods = 5;
+inline constexpr const char* lu_names[n_lu_methods] = {
+    "lu_v1", "lu_v2", "lu_v3", "lu_v4", "lu_lapack"};
+template <typename T>
+inline constexpr lu_fn<T> lu_methods[n_lu_methods] = {
+    lu_v1<T>, lu_v2<T>, lu_v3<T>, lu_v4<T>, lu_lapack<T>};
+
 }  // namespace tws
 
 #endif

@@ -81,6 +81,8 @@ Float (Q6): BLAS/LAPACK have separate `s...` and `d...` routines. ES6 `ex3_gemm.
 
 - **Step 9 (float) done 2026-11-30** (AI-written on request) + 3 review fixes: `lu_v2` swaps column by column, fixed-seed test matrices, one `recursion_cutoff` constant. `test_lu`: 288/288 OK (double + float) in the Makefile build and `-O0 -g`; two runs give identical output; worst float LU residual 9.4e-7 ≈ 8 ε_float; `lu_v2` still bit-identical to `lu_v1` (double and float); dropping the final L swaps of `lu_v2` → 62 FAIL. **All code items 1-9 done.**
 
+- **Review fixes 2026-12-06** (AI-written on request, after comparing the code with a classmate's solution, code only): (1) **Makefile** split in `CXXFLAGS` (shared) + `OPTFLAGS = -O3 -march=native -DNDEBUG` (`time_lu`) + `TESTFLAGS = -O2 -march=native` (`test_lu`, `run_all_code`: asserts on), `.PHONY`; (2) one **method list** at the end of `lu.hpp` (`tws::lu_fn<T>`, `lu_names`, `lu_methods<T>`), used by `test_lu` and `time_lu` (no duplicated list); (3) `test_lu` fills the 3 **padding rows** below the view with a marker (123) and checks them after the call ("wrote outside A"); (4) `time_lu` fills A from `std::mt19937 gen(n)`: the same matrix for every method at a given n (old `tws::randomize` timings stay valid); (5) comment in `getrf`: its asserts catch programming errors, active in the test build. Checked: `make` builds all 3 without warnings, `test_lu` 288/288 OK with asserts on, `run_all_code` runs, `time_lu lu_v4` finds the method, unknown name → exit 1, `make clean` works. Then (6) test sizes 63 (trsm and LU) and 131×77 (LU) added: **360/360 OK** with asserts on.
+
 ## Next step
 
 Report: Q1-Q6 + F1. Before that, on kortrijk: copy the files, `make`, `./test_lu`, then the timings for the 5 methods with `OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 ./time_lu lu_vX > lu_vX.txt` (one at a time, nobody else on the machine: `htop`).
@@ -93,6 +95,8 @@ Planned order after that: `trsm_ll_v2` (derive Q3 formulas first) → `test_lu.c
 - 2026-11-30: all HW3 material read (sheet, 2025 feedback HW2/HW3, own HW2 feedback, L6 slides + transcript, ES6). Workflow agreed: the user names a step, Claude explains every detail simply, then implements it. `lu_v2` written by Claude on request and checked against `lu_v1`. `trsm_ll_v2` written by Claude on request (+ `#include "matmul.hpp"` in `triangular_solve.hpp`), residual checked; from now on only residual checks, no timings (user). Steps 4-8 written by Claude on request, then simplified at the user's request ("as simple as possible, same code as HW2 or the lecture"): runtime `bool use_blas` instead of a template + `if constexpr`, HW2 timing and test structure, 0×0 guard in `lu_lapack` dropped (restored after the review). Later the same day: critical review, review fixes (0×0 guard, view test), Makefile written by Claude on request, step 9 (float) and 3 more review fixes (column-wise swaps in `lu_v2`, fixed seed, one cut-off constant), all AI-written on request.
 
 - 2026-12-01: `summaries/hw3-explained.md` written on request (hw2-explained layout): task, theory, code function by function, Part 4 = what each report question needs (no answer text), 16 oral questions. Update Part 4 after the report and the kortrijk timings. Then, on request: `lu_recursive` switched from a runtime `bool use_blas` argument to a template parameter + `if constexpr` (AI-written); `test_lu` 288/288 OK in `-O3 -march=native -DNDEBUG` and `-O0 -g`, `run_all_code` and `time_lu` build without warnings. Then, on request: column-by-column swaps removed from `lu_v2` (back to `lu_v1`'s row swap; loop swap, multipliers first and `a_jk` kept): 288/288 OK in both builds, `lu_v2` still bit-identical to `lu_v1` on 9 shapes, double and float.
+
+- 2026-12-06: on request, the code (not the report) compared with a classmate's HW3 (read-only clone in the scratchpad). Own strengths: column-wise `apply_row_swaps`, separate BLAS wrappers, `|L| ≤ 1` check, adaptive timing, comments. Fixes taken over as general practice (no code copied): asserts on in the test build, one shared method list, padding check, same seed per n in the timings. All applied (AI-written on request), Makefile included; `summaries/hw3-explained.md` updated to match (3.1.7 new, 3.3.3, 3.5.1, 3.5.3, 3.6.4, 3.8, Q5).
 
 ## Step recaps (for the oral)
 
@@ -141,13 +145,14 @@ Built: one recursive function `lu_recursive<use_blas>(A, ipiv)` following the sh
 
 ### `lu_lapack` (2026-11-30)
 
-Calls `getrf` (→ `dgetrf_`), then `ipiv[i] -= 1`: Fortran counts rows from 1 (sheet footnote 2). `dgetrf` needs no workspace query. Info checked with an assert (< 0: illegal argument). Same output as `lu_v1` (L and U in A, 0-based ipiv). Not for 0×0 matrices (LAPACK rejects lda = 0).
+Calls `getrf` (→ `dgetrf_`), then `ipiv[i] -= 1`: Fortran counts rows from 1 (sheet footnote 2). `dgetrf` needs no workspace query. Info checked with an assert (< 0: illegal argument). **Assert, not exception** → a strided `ipiv` or an illegal argument is a programming error, not bad data; the asserts are on in the test build, off (`-DNDEBUG`) in the timing build. Same output as `lu_v1` (L and U in A, 0-based ipiv). Not for 0×0 matrices (LAPACK rejects lda = 0).
 
 ### `time_lu.cpp` (2026-11-30)
 
 Built: the HW2 `time_matmul.cpp` structure in one reusable function `time_lu_method(lu, A)` (HW2 grader's comment).
 
-- **Function pointer `lu_fn`** → one timing function for all 5 methods.
+- **Function pointer `lu_fn`** → one timing function for all 5 methods; the method is looked up by name in the shared list at the end of `lu.hpp` (2026-12-06), the same list `test_lu` uses → written once, every timed method is also tested.
+- **Matrix from `std::mt19937 gen(n)`** (2026-12-06, was `tws::randomize`) → the same matrix for every method at a given n: fair comparison. LU time barely depends on the values, so older timings stay valid.
 - **Warm-up 0.5 s** → CPU clock up (2025 feedback: too short warm-ups gave low speed at small n).
 - **Several calls per timed block (≥ 10 µs), each on its own copy of A** → LU overwrites A, so a call needs fresh input; the copies are refreshed **before** the clock starts, so copying isn't timed. 10 µs ≫ clock resolution (1 ns on Linux) and keeps the copies few enough to stay in cache (hot cache: each copy was just written).
 - **Budget 1 s per n, at least 3 blocks** → many samples for small n, few for large n (`lu_v1` at n = 2048 takes seconds per call).
@@ -164,11 +169,13 @@ Built: the HW2 `test_matmul.cpp` structure: one function per check, one line per
 - **Tolerance $10 \max(m,n)\,\epsilon$** → rounding error of a sum of n terms grows like $n\epsilon$; 10 = safety margin; relative, tied to $\epsilon_{mach}$ (2025 feedback). Measured: ≈ 10 ε at 300×300.
 - **$|L(i,j)| \le 1$** → proves partial pivoting is really done (the residual alone would also accept an LU without pivoting on a random matrix).
 - **3 matrix types**: random; zero diagonal (pivoting forced); "no pivoting" = PA with P from LAPACK (sheet hint) → `ipiv[j] = j` must come out.
-- **8 shapes**: 1×1, 1×7, 7×1, 64 and 65 (around the cut-off), 300 (several recursion levels), 300×120 and 120×300 (tall, wide).
-- **Triangular solves tested separately** (v1, v2, BLAS; n = 1, 64, 65, 300; 1 and 50 right-hand sides) → locates errors (2025 feedback: tests that narrow down the source).
+- **10 shapes**: 1×1, 1×7, 7×1, 63, 64 and 65 (around the cut-off), 300 (several recursion levels), 300×120 and 120×300 (tall, wide), 131×77 (odd: uneven halves at every level). 63 and 131×77 added 2026-12-06.
+- **Triangular solves tested separately** (v1, v2, BLAS; n = 1, 63, 64, 65, 300; 1 and 50 right-hand sides) → locates errors (2025 feedback: tests that narrow down the source).
 - **Residuals with plain loops** → independent of the code under test. `apply_row_swaps` is reused: `lu_v1` (which doesn't use it) passing validates it.
 - **Mutation check** (2026-11-30): removing step 2, step 6, the `+= n1` shift, or the swap → many FAIL lines: the tests do catch real bugs.
 - **Views as input** (ldim = m + 3) → a wrong leading dimension in a BLAS/LAPACK call is caught (checked: 28 FAIL).
+- **Padding rows checked** (2026-12-06): the 3 rows below the view hold a marker (123) and must be unchanged after the call → catches writes outside the view, which the residual can't see (it only reads inside the view).
+- **Asserts on** (2026-12-06): built with `TESTFLAGS = -O2 -march=native`, no `-DNDEBUG` → the size, stride and `info` asserts can fire during the tests.
 - **Fixed seed** (`std::mt19937 gen(2026)` + `std::normal_distribution`, lecture 9: engine vs distribution) → the same matrices every run, so a failure can be reproduced; `tws::randomize` takes a new seed from `std::random_device` each time.
 - **double and float**: the same test functions as templates, `test_all<double>` and `test_all<float>`; tolerances with `std::numeric_limits<T>::epsilon()`; residuals accumulated in double so the check adds no float rounding of its own.
 
@@ -179,6 +186,14 @@ Built: the HW2 `test_matmul.cpp` structure: one function per check, one line per
 - **`static_assert`** → a clear compile error for any other type (int, complex).
 - **Tests**: everything run again for float, tolerance $10 \max(m,n)\,\epsilon_{float}$ ($\epsilon_{float} \approx 1.2 \cdot 10^{-7}$): measured ≤ 9.4e-7 ≈ 8 ε.
 - **Timings stay double** (sheet: all but the last question assume double).
+
+### Makefile: two builds (2026-12-06)
+
+- **`CXXFLAGS = -std=c++20 -Wall -Wextra -pedantic`** for every program → the shared part written once.
+- **`OPTFLAGS = -O3 -march=native -DNDEBUG`** only for `time_lu` → full speed, AVX2/FMA, asserts removed (graders check the timing flags).
+- **`TESTFLAGS = -O2 -march=native`** for `test_lu` and `run_all_code` → asserts stay on, so the tests also check sizes, stride and LAPACK's `info`; `-march=native` runs the same vectorized code as the timing build.
+- **`$(MATRIXLIBRARY)`**, `ifndef` error if unset; `-llapack -lblas` after the source (LAPACK uses BLAS); headers as prerequisites; `.PHONY: all clean`.
+- Debug build: `make -B test_lu TESTFLAGS="-O0 -g"`.
 
 ### One cut-off constant (2026-11-30)
 

@@ -15,8 +15,6 @@
 // loops (in double, also for float), independent of the code under test.
 
 template <typename T>
-using lu_fn = void (*)(tws::matrixview<T>, tws::vectorview<int>);
-template <typename T>
 using trsm_fn = void (*)(const tws::matrixview<T>, tws::matrixview<T>);
 
 // Random engine with a fixed seed: every run uses the same test matrices,
@@ -106,17 +104,25 @@ bool test_trsm(const std::string& name, trsm_fn<T> trsm, int n, int m)
 // - relative residual ||P*A - L*U||_F / ||A||_F <= 10 * max(m, n) * eps
 // - partial pivoting really done: |L(i, j)| <= 1
 // - "no pivoting": ipiv[j] = j
+// - the 3 padding rows below the view are unchanged
 // The matrix is given to lu as a view inside a larger matrix (ldim = m + 3),
 // so a method that ignores the leading dimension (e.g. in a BLAS/LAPACK
-// call) gives a wrong result.
+// call) gives a wrong result, and a write outside the view changes the
+// padding rows.
 template <typename T>
-bool test_lu(const std::string& name, lu_fn<T> lu, const std::string& type, int m, int n)
+bool test_lu(const std::string& name, tws::lu_fn<T> lu, const std::string& type, int m, int n)
 {
     const double eps = std::numeric_limits<T>::epsilon();
     const int k = std::min(m, n);
     const tws::matrix<T> A = make_matrix<T>(type, m, n);
+    const T marker = 123.;  // value of the padding rows
     tws::matrix<T> big(m + 3, n);
     tws::matrixview<T> F = big.submatrix(0, m, 0, n);
+    for (int j = 0; j < n; ++j) {
+        for (int i = m; i < m + 3; ++i) {
+            big(i, j) = marker;
+        }
+    }
     for (int j = 0; j < n; ++j) {
         for (int i = 0; i < m; ++i) {
             F(i, j) = A(i, j);
@@ -149,9 +155,17 @@ bool test_lu(const std::string& name, lu_fn<T> lu, const std::string& type, int 
         }
     }
 
-    const bool ok = res <= 10. * std::max(m, n) * eps && pivots_ok;  // false if res is NaN
+    bool padding_ok = true;
+    for (int j = 0; j < n; ++j) {
+        for (int i = m; i < m + 3; ++i) {
+            if (big(i, j) != marker) padding_ok = false;
+        }
+    }
+
+    const bool ok = res <= 10. * std::max(m, n) * eps && pivots_ok && padding_ok;  // false if res is NaN
     std::cout << name << " " << type << " " << m << "x" << n << " rel. residual = " << res
-              << (pivots_ok ? "" : " wrong pivots") << (ok ? " OK" : " FAIL") << std::endl;
+              << (pivots_ok ? "" : " wrong pivots") << (padding_ok ? "" : " wrote outside A")
+              << (ok ? " OK" : " FAIL") << std::endl;
     return ok;
 }
 
@@ -166,29 +180,28 @@ bool test_all(const std::string& type_name)
     const trsm_fn<T> trsms[] = {tws::trsm_ll_v1<T>, tws::trsm_ll_v2<T>,
                                 tws::trsm_ll_blas<T>};
     for (int f = 0; f < 3; ++f) {
-        for (int n : {1, 64, 65, 300}) {
+        for (int n : {1, 63, 64, 65, 300}) {
             for (int m : {1, 50}) {
                 all_ok = test_trsm<T>(type_name + " " + trsm_names[f], trsms[f], n, m) && all_ok;
             }
         }
     }
 
-    // LU: every method, every matrix type, every shape
-    const std::string names[] = {"lu_v1", "lu_v2", "lu_v3", "lu_v4", "lu_lapack"};
-    const lu_fn<T> methods[] = {tws::lu_v1<T>, tws::lu_v2<T>, tws::lu_v3<T>,
-                                tws::lu_v4<T>, tws::lu_lapack<T>};
+    // LU: every method (list in lu.hpp), every matrix type, every shape
     const std::string types[] = {"random", "zero diagonal", "no pivoting"};
     // {m, n}
     const int shapes[][2] = {
         {1, 1}, {1, 7}, {7, 1},      // smallest cases
-        {64, 64}, {65, 65},          // around the cut-off nb = 64
-        {300, 300},                  // several levels of recursion
-        {300, 120}, {120, 300},      // tall and wide
+        {63, 63}, {64, 64}, {65, 65},  // around the cut-off nb = 64
+        {300, 300},                    // several levels of recursion
+        {300, 120}, {120, 300},        // tall and wide
+        {131, 77},                     // odd sizes: uneven halves at every level
     };
-    for (int f = 0; f < 5; ++f) {
+    for (int f = 0; f < tws::n_lu_methods; ++f) {
         for (const auto& type : types) {
             for (const auto& s : shapes) {
-                all_ok = test_lu<T>(type_name + " " + names[f], methods[f], type, s[0], s[1]) && all_ok;
+                all_ok = test_lu<T>(type_name + " " + tws::lu_names[f], tws::lu_methods<T>[f],
+                                    type, s[0], s[1]) && all_ok;
             }
         }
     }

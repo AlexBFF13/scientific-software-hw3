@@ -119,6 +119,9 @@ void getrf(matrixview<T> A, vectorview<int> ipiv)
     else {
         sgetrf_(&m, &n, A.data(), &lda, ipiv.data(), &info);
     }
+    // The asserts above and below catch programming errors (wrong sizes, a
+    // strided ipiv, an illegal argument), not bad input data. They are active
+    // in the test build (no -DNDEBUG) and removed in the timing build.
     assert(info >= 0);  // info < 0: argument -info was illegal
                         // info > 0: U(info-1, info-1) is exactly zero
 }

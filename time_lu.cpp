@@ -1,13 +1,14 @@
 #include <algorithm>  // std::max, std::min
 #include <chrono>     // std::chrono::steady_clock
 #include <iostream>
+#include <random>     // std::mt19937
 #include <string>
 #include <vector>
 
 #include "twsmatrix.hpp"
 #include "lu.hpp"
 
-using lu_fn = void (*)(tws::matrixview<double>, tws::vectorview<int>);
+using lu_fn = tws::lu_fn<double>;
 
 /**
  * Returns the time (s) of one call of lu on the matrix A: warm-up, several
@@ -72,13 +73,12 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    // look the method up by name (list in lu.hpp)
     const std::string name = argv[1];
     lu_fn lu = nullptr;
-    if (name == "lu_v1") lu = tws::lu_v1<double>;
-    if (name == "lu_v2") lu = tws::lu_v2<double>;
-    if (name == "lu_v3") lu = tws::lu_v3<double>;
-    if (name == "lu_v4") lu = tws::lu_v4<double>;
-    if (name == "lu_lapack") lu = tws::lu_lapack<double>;
+    for (int f = 0; f < tws::n_lu_methods; ++f) {
+        if (name == tws::lu_names[f]) lu = tws::lu_methods<double>[f];
+    }
 
     if (lu == nullptr) {
         std::cerr << "Unknown method: " << name << std::endl;
@@ -90,8 +90,16 @@ int main(int argc, char* argv[])
 
     // n = 8, 16, ..., 128, then 256, 384, ..., 2048
     for (int n = 8; n <= 2048; n += (n < 128 ? 8 : 128)) {
+        // Random matrix with seed n: every method gets the same matrix for a
+        // given n (tws::randomize uses a new seed each time).
         tws::matrix<double> A(n, n);
-        tws::randomize(A);
+        std::mt19937 gen(n);
+        std::uniform_real_distribution<double> dist(-1., 1.);
+        for (int j = 0; j < n; ++j) {
+            for (int i = 0; i < n; ++i) {
+                A(i, j) = dist(gen);
+            }
+        }
 
         const double time = time_lu_method(lu, A);
 
