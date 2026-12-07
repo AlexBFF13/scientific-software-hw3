@@ -20,7 +20,7 @@
 \definecolor{downygreen}{HTML}{5eccab}
 
 
-\author{Firstname Lastname, replace with your name!!!} % Update with your name
+\author{Alexandre-Gatien Bienfet}
 \date{}
 \begin{document}
 
@@ -29,31 +29,51 @@
 \IfFileExists{./time_spent.txt}{}{\textcolor{red}{\textbf{Could not find a file named \texttt{time\_spent.txt} in this directory! Make sure to include such a file containing the number of hours you spent on this assignment as part of your submission! Then recompile this report in order to remove this warning.}}}
 
 \section*{Practical info}
-Machine name: \textbf{ Do not forget to update this.} % Update to match the machine you used to perform timings
+Machine name: \textbf{kortrijk} (Intel Xeon E-2224G; L1 32 KiB and L2 256 KiB per core, L3 8 MiB; single-core peak $4.7\,\text{GHz} \times 16$ flop/cycle $= 75.2$ GFLOP/s)
 
 \paragraph{Other sources} Did you use any sources other than the course material? Cite them here. Did you use generative AI? If so, how did you use it?
 
-\answer{}
+\answer{Sources other than the course material:
+\begin{itemize}
+	\item Machine: the cache sizes, clock speed and instruction set of kortrijk come from \texttt{lscpu}, run on kortrijk.
+	\item Libraries: I checked the BLAS and LAPACK documentation for extra information on the routines I used: dgemm, dtrsm and dgetrf (sgemm, strsm and sgetrf for float).
+\end{itemize}
+I used generative AI (Claude) as follows:
+\begin{itemize}
+	\item Theory: it wrote a summary of the course theory needed for this homework (recursive LU, BLAS/LAPACK, testing). I studied this summary before starting.
+	\item Code: when I was stuck, it gave me hints, and a few times it corrected my code when I could not find the error myself. It also made some small edits and helped me implement the recursive LU algorithm. I checked and tested all of this code.
+	\item Machine: it helped me read the lscpu output of kortrijk and use it in my answers (cache sizes, peak performance).
+	\item Report: it suggested corrections to the content and improved the English wording of my answers, and helped me understand the anomalies in the figures. I checked every claim against my own measurements.
+\end{itemize}}
 
 
 \subsection*{Questions}
 % NOTE: you can use mmm to abbreviate matrix-matrix multiplication
 \begin{itemize}
 	\item[\textbf{Q1}:] What is the computational cost of the LU factorization?
-	\answer{}
+	\answer{At step $j$ of an $n \times n$ factorization, there are $p = n-j-1$ rows below the pivot and $p$ columns to its right: $p$ divisions for the multipliers, and one multiplication and one subtraction per element of the $p \times p$ trailing matrix, so $2p^2$ flops for the update. Summed over all steps:
+	$$\sum_{p=1}^{n-1} \left(p + 2p^2\right) = \frac{2}{3}n^3 - \frac{1}{2}n^2 - \frac{1}{6}n \approx \frac{2}{3}n^3 \text{ flops.}$$
+	The pivot search and the row swaps are comparisons and copies, not flops. All versions have this cost, so $\frac{2}{3}n^3$ is used to compute the GFLOP/s in F1.}
 	\item[\textbf{F1}:] Plot the number of floating point operations per second in function of $n$ for \texttt{lu\_v1}, \texttt{lu\_v2}, \texttt{lu\_v3}, \texttt{lu\_v4}, and \texttt{lu\_lapack}. For the improvements `\texttt{lu\_v2}$\rightarrow$\texttt{lu\_v3}', `\texttt{lu\_v3}$\rightarrow$\texttt{lu\_v4}' and `\texttt{lu\_v4}$\rightarrow$\texttt{lu\_lapack}', explain in one or two sentences how the performance changes and why. Keep it surface-level. If you suspect any anomalies in the performance plot, discuss them as well.
 	\begin{figure}[!h]
 		\centering
 		\begin{tikzpicture}
 			\begin{semilogyaxis}[
 				% You can adjust any of the options below if you find it necessary
-				xlabel=$n$,
-				xtick={90,300,600,1000,1600},
+				xlabel=$n$ (log scale),
+				xmode=log,
+				log basis x=2,
+				xmin=7, xmax=2300,
+				xtick={8,16,32,64,128,256,512,1024,2048},
+				xticklabels={8,16,32,64,128,256,512,1024,2048},
 				ylabel=GFLOPS,
-				ytick={0.25,0.5,1,2,4,8,16},
-				yticklabels={0.25,0.5,1,2,4,8,16},
+				ymax=100,
+				ytick={0.125,0.25,0.5,1,2,4,8,16,32,64},
+				yticklabels={0.125,0.25,0.5,1,2,4,8,16,32,64},
 				legend style={at={(0.5,-0.2)},anchor=north},
-				width=0.5\textwidth,
+				legend columns=6,
+				width=0.9\textwidth,
+				height=0.6\textwidth,
 				grid=both,
                 mark size=1.5pt,
                 cycle list={
@@ -66,34 +86,83 @@ Machine name: \textbf{ Do not forget to update this.} % Update to match the mach
                 }, 
 			]
 
-			\addplot table [x=n, y=gflops] {plotdata.txt};
+			\addplot table [x=n, y=gflops] {lu_v1.txt};
 			\addlegendentry{lu\_v1}
 
-			\addplot table [x=n, y=gflops] {plotdata.txt};
+			\addplot table [x=n, y=gflops] {lu_v2.txt};
 			\addlegendentry{lu\_v2}
 
-			\addplot table [x=n, y=gflops] {plotdata.txt};
+			\addplot table [x=n, y=gflops] {lu_v3.txt};
 			\addlegendentry{lu\_v3}
 
-			\addplot table [x=n, y=gflops] {plotdata.txt};
+			\addplot table [x=n, y=gflops] {lu_v4.txt};
 			\addlegendentry{lu\_v4}
 
-			\addplot table [x=n, y=gflops] {plotdata.txt};
+			\addplot table [x=n, y=gflops] {lu_lapack.txt};
 			\addlegendentry{lu\_lapack}
+
+			\addplot[black, dashed, domain=7:2300, samples=2] {75.2};
+			\addlegendentry{peak}
 
 			\end{semilogyaxis}
 		\end{tikzpicture}
-	\end{figure}		
-	\answer{}
+		\caption{Performance of the five LU versions on kortrijk (one core, double, random $n \times n$ matrix, GFLOP/s $= \frac{2}{3}n^3$ / time). Dashed: single-core peak, 75.2 GFLOP/s.}
+		\label{fig:F1}
+	\end{figure}
+	\answer{Timings on kortrijk with no other users (checked with htop), built with -O3 -march=native -DNDEBUG. BLAS and LAPACK (OpenBLAS) run on one core (OPENBLAS\_NUM\_THREADS=1), so all curves stay below the single-core peak (dashed). Each point is the minimum over many repetitions after a warm-up; every call gets a fresh copy of A, made outside the timed region. lu\_v1 and lu\_v2 are discussed in Q2.
+	\begin{itemize}
+		\item lu\_v2 $\rightarrow$ lu\_v3: in Figure~\ref{fig:F1}, lu\_v2 drops from $n = 1024$, where the matrix ($8n^2$ bytes) no longer fits in the 8 MiB L3; lu\_v3 stays level up to $n = 2048$. Blocking removes this drop: most flops are now done on $128 \times 128$ blocks (128 KiB) that stay in the 256 KiB L2 and are reused many times before they are evicted (temporal locality). It does not make the arithmetic itself faster, so lu\_v3 stays at the level of lu\_v2.
+		\item lu\_v3 $\rightarrow$ lu\_v4: lu\_v4 is several times faster for large $n$ (6.6 times at $n = 2048$), because the matrix-matrix multiplications and triangular solves, almost all the flops, are now done by optimized BLAS (dgemm, dtrsm) with register-level blocking and vectorized kernels.
+		\item lu\_v4 $\rightarrow$ lu\_lapack: lu\_lapack is faster again, because LAPACK (dgetrf) optimizes the whole factorization, also the panel factorizations and row swaps that lu\_v4 still does with lu\_v2. The gap shrinks with $n$, as these parts become a smaller share of the work.
+	\end{itemize}
+	Anomalies:
+	\begin{itemize}
+		\item $n \leq 64$: lu\_v2, lu\_v3 and lu\_v4 coincide: below the cut-off $n_b = 64$, all three simply call lu\_v2.
+		\item $n = 72$--$120$: lu\_v3 is slower than lu\_v2. The matrix fits in L2, so blocking gains nothing, and our own block operations on such small blocks are slower than lu\_v2 itself (lu\_v4, with the same split but BLAS, is faster).
+		\item Small $n$: lu\_lapack is the slowest version for $n \leq 24$: for such tiny matrices, the fixed cost of the library call outweighs the arithmetic.
+		\item Dips at powers of two: lu\_v2, lu\_v3 and lu\_v4 at $n = 128$, lu\_v3 at multiples of 512, and smaller dips or flat steps of lu\_v4 and lu\_lapack at $n = 512, 1024, 1536, 2048$. The column stride ($8n$ bytes) is then a multiple of a large power of two, so the columns of a block map to the same cache sets and evict each other: most likely the cache-set conflicts of Q2, but weaker, because the accesses within a column stay contiguous.
+		\item The sudden drop of lu\_v1 at $n = 128$, its zig-zag, and the drop of lu\_v2 from $n = 1024$: see Q2.
+	\end{itemize}}
 	\item[\textbf{Q2}:] What change did you make to \texttt{lu\_v1} to make it more efficient? Why does this change improve the performance?
-	\answer{}
+	\answer{The only change is the loop order of the update. lu\_v1 updates row by row: the inner loop runs over the column index $k$. lu\_v2 first computes all multipliers of column $j$ (the update of column $j+1$ already needs all of them), then updates the trailing matrix column by column: $k$ outer, $i$ inner. The flops (Q1) and the result stay the same; only the order of the memory accesses changes.
+
+	The matrices are stored column-major: a column is contiguous, while two neighbours in a row are ldim doubles apart. The inner loop of lu\_v2 walks down columns, so it uses all 8 doubles of every 64-byte cache line it loads (spatial locality). The inner loop of lu\_v1 walks along a row: each access loads a new cache line and uses only 1 of its 8 doubles. The other 7 belong to the next rows and are needed in the next iterations of the $i$ loop, but in between, the inner loop loads a new cache line for every element of two whole rows: if the cache cannot keep all these lines, they are replaced before they are reused. Contiguous, independent iterations also let the compiler vectorize lu\_v2 (AVX2: 4 doubles at once). This is why lu\_v2 is already about 2 times faster for small $n$, where the whole matrix fits in L1 (Figure~\ref{fig:F1}).
+
+	In Figure~\ref{fig:F1}, lu\_v1 collapses at $n = 128$ and zig-zags for larger $n$. From $n = 128$ on, every size in the sweep is a multiple of 128, so the row stride ($8n$ bytes) is a multiple of 1024 bytes: the cache lines of a row map to only a few cache sets and evict each other before they are reused (cache-set conflicts). The more factors of 2 in $n$, the fewer sets are used, hence the zig-zag (the small dip at $n = 96$ has the same cause). lu\_v2 stays level until $n = 1024$, where the matrix ($8n^2$ bytes) no longer fits in the 8 MiB L3. Every step reads and writes the whole trailing matrix again (16 bytes for 2 flops), so from there lu\_v2 is memory bound. lu\_v3 removes this drop (F1).}
 	\item[\textbf{Q3}:] Write down the formulas you derived for the recursive forward substitution to solve triangular systems of equations.
-	\answer{}
+	\answer{We solve $LX = B$ with $L$ an $n \times n$ unit lower triangular matrix and $B$ an $n \times m$ matrix. Splitting the rows in $n = n_1 + n_2$ with $n_1 = \lfloor n/2 \rfloor$ gives
+	$$\begin{pmatrix} L_{00} & 0 \\ L_{10} & L_{11} \end{pmatrix} \begin{pmatrix} X_{00} \\ X_{10} \end{pmatrix} = \begin{pmatrix} B_{00} \\ B_{10} \end{pmatrix},$$
+	with $L_{00}$ of size $n_1 \times n_1$, $L_{10}$ of size $n_2 \times n_1$, $L_{11}$ of size $n_2 \times n_2$, and $X_{00}, B_{00}$ of size $n_1 \times m$, $X_{10}, B_{10}$ of size $n_2 \times m$. Multiplying out the blocks gives $L_{00} X_{00} = B_{00}$ and $L_{10} X_{00} + L_{11} X_{10} = B_{10}$, so
+	$$L_{00} X_{00} = B_{00}, \qquad L_{11} X_{10} = B_{10} - L_{10} X_{00}.$$
+	First $X_{00}$ is found by solving the top triangular system. Then $B_{10}$ is updated as $B_{10} \leftarrow B_{10} - L_{10} X_{00}$, which is a matrix-matrix multiplication. Finally $X_{10}$ is found by solving the bottom triangular system with the updated right-hand side. $L_{00}$ and $L_{11}$ are again unit lower triangular, so both solves use the same formulas recursively, until $n \leq 64$, where trsm\_ll\_v1 is used. No inverse is formed and $X$ overwrites $B$.}
 	\item[\textbf{Q4}:] If $n = 512$ and $n_b = 64$, then approximately 10\% of the floating point operations in the recursive LU factorization is spent on the LU factorization of the small base-case blocks. What percentage of the runtime will be spent on it in \texttt{lu\_v4}? Explain.
-	\answer{}
+	\answer{About 35\%: roughly a third of the runtime for 10\% of the flops.
+	\begin{itemize}
+		\item The base-case blocks are not $64 \times 64$: because of pivoting, each one is a tall panel with all remaining rows. For $n = 512$: 8 panels of width 64 and heights $512, 448, \dots, 64$, together about 8.7 MFLOP of the $\frac{2}{3} 512^3 \approx 89.5$ MFLOP, i.e.\ the ``approximately 10\%'' (with $64 \times 64$ blocks it would only be 1.5\%).
+		\item The panels are factored by lu\_v2, the rest by BLAS (dgemm, dtrsm). For the panels we take the rate of lu\_v2 at $n = 512$ in Figure~\ref{fig:F1}, about 8 GFLOP/s (same column length): 8.7 MFLOP take about 1.1 ms. lu\_v4 runs at about 29 GFLOP/s at $n = 512$: 89.5 MFLOP in 3.1 ms. So the panels take about 35\% of the runtime.
+		\item The panels run several times slower than lu\_v4 as a whole, so their share of the time is much larger than their share of the flops.
+		\item Extra, block size: a smaller $n_b$ puts fewer flops in the slow lu\_v2 panels (direct, positive effect), but it makes the BLAS calls smaller, and BLAS is less efficient on small matrices (see lu\_v4 and lu\_lapack for small $n$ in Figure~\ref{fig:F1}), with more calls and more recursion overhead (indirect, negative effect). The best $n_b$ balances the two and depends on the machine.
+	\end{itemize}}
 	\item[\textbf{Q5}:] Describe your testing methodology. What did you test and why?
-	\answer{}
+	\answer{test\_lu: all five LU methods and three triangular solves (trsm\_ll\_v1, trsm\_ll\_v2, BLAS), in double and float; one OK/FAIL line per case, exit code 1 if any case fails.
+	\begin{itemize}
+		\item No comparison with another LU: pivoted LU is not unique (two pivot candidates of equal size; different rounding can change the pivot choice).
+		\item LU check: relative residual $\|PA-LU\|_F/\|A\|_F$ (the backward error), with P built from ipiv, so a wrong ipiv is caught too. Relative, because floating point only gives relative accuracy. In a norm, not per element: LU guarantees an error that is small compared to the size of L and U, not compared to each entry of A, so a tiny or zero entry of A can get an error much larger than $\epsilon_{mach}$ times itself.
+		\item Tolerance $10\max(m,n)\,\epsilon_{mach}$: rounding errors grow with the length of the sums (up to $\min(m,n)$ terms per entry) and with the size of L and U ($m$ rows); $\max(m,n)$ covers both, 10 is a safety margin.
+		\item $|L(i,j)| \leq 1$: the residual alone would also accept an LU without pivoting on a random matrix.
+		\item Triangular solves tested separately, to tell whether an error in lu\_v3/lu\_v4 comes from the solve or from the factorization: backward error $\|LX-B\|_F/(\|L\|_F\|X\|_F) \leq 10\,n\,\epsilon_{mach}$, with U left above the diagonal of L (it must be ignored).
+		\item Residuals computed with plain loops in double, independent of the tested code.
+		\item Matrix types: random; zero diagonal (pivoting needed at every step); no pivoting needed ($PA$ with P from LAPACK, sheet hint), where ipiv[j] = j is required.
+		\item Shapes: 1$\times$1, 1$\times$7, 7$\times$1 (smallest, single row or column); 63, 64, 65 (around $n_b = 64$); 300 (several recursion levels); 300$\times$120, 120$\times$300 (tall and wide, as lu\_v1 allows); 131$\times$77 (uneven halves at every level). Solves: $n = 1, 63, 64, 65, 300$ with 1 and 50 right-hand sides.
+		\item A is a view inside an $(m+3) \times n$ matrix: ldim $\neq m$ catches a wrong leading dimension (e.g.\ in a BLAS/LAPACK call). The 3 extra rows hold a marker value, checked after the call: catches writes outside A, which the residual cannot see.
+		\item Test build without -DNDEBUG, so the asserts are active. Fixed random seed: the same matrices every run, so a failure can be reproduced.
+		\item Result: 360/360 pass; worst LU residual below $10\,\epsilon_{mach}$ in double and in float. Four bugs inserted on purpose in the recursive LU (e.g.\ a missing row swap, or the number of rows passed as leading dimension to BLAS) each make 32 to 62 cases fail: the tests do catch real errors.
+	\end{itemize}}
 	\item[\textbf{Q6}:] What changes did you make to support \texttt{float} matrices?
-	\answer{}
+	\answer{\begin{itemize}
+		\item Own code (lu\_v1 to lu\_v3, trsm\_ll\_v1, trsm\_ll\_v2, matmul\_blocks, row swaps): no change, already templated on T; constants written as T(-1), T(1).
+		\item BLAS/LAPACK have one routine per type: strsm, sgemm, sgetrf declared next to dtrsm, dgemm, dgetrf. The wrappers became templates; \texttt{if constexpr (std::is\_same\_v<T, double>)} picks the routine at compile time, and the other branch is not compiled (with a plain if, passing a \texttt{float*} to dgemm would not compile). \texttt{static\_assert}: clear error for any other type.
+		\item Tests: templated, run for double and float, tolerance with \texttt{std::numeric\_limits<T>::epsilon()} ($\approx 1.2 \cdot 10^{-7}$ for float, $2.2 \cdot 10^{-16}$ for double). Timings in double only.
+	\end{itemize}}
 \end{itemize}
 \end{document}
